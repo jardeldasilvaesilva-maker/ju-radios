@@ -1,0 +1,61 @@
+name: Build Ju Radios APK
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/build-apk.yml", "icons/icon-512.png"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: Icone
+        run: |
+          mkdir -p android/app/src/main/res/mipmap-xxxhdpi android/app/signing
+          cp icons/icon-512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+      - name: Restore signing keystore
+        uses: actions/cache@v4
+        with:
+          path: android/app/signing
+          key: juradios-keystore-v1
+      - name: Generate keystore if absent
+        run: |
+          if [ ! -f android/app/signing/release.keystore ]; then
+            PASS="$(openssl rand -base64 24 | tr -d '/+=' | head -c 24)"
+            printf '%s' "$PASS" > android/app/signing/pass.txt
+            keytool -genkeypair -v -keystore android/app/signing/release.keystore -alias juradios \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Ju Radios by Jardel, O=Jardel, C=BR"
+          fi
+      - name: Auto version
+        run: |
+          CODE=$((100 + ${{ github.run_number }}))
+          sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
+      - name: Build release APK
+        working-directory: android
+        run: |
+          export KEYSTORE_PATH="$GITHUB_WORKSPACE/android/app/signing/release.keystore"
+          export KEYSTORE_PASSWORD="$(cat app/signing/pass.txt)"
+          export KEY_PASSWORD="$KEYSTORE_PASSWORD"
+          export KEY_ALIAS="juradios"
+          gradle :app:assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../Ju-Radios.apk
+          ls -lh ../Ju-Radios.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ju-Radios-APK
+          path: Ju-Radios.apk
+      - name: Commit APK to repo root for Pages direct link
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add -f Ju-Radios.apk
+          git commit -m "Publica Ju-Radios.apk [skip ci]" || echo "APK unchanged"
+          git push
