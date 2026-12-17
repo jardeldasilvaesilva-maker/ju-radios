@@ -119,12 +119,20 @@ const key=s=>(s.url_resolved||s.url||"")+"|"+s.name;
 const isFav=s=>favs.some(f=>key(f)===key(s));
 function esc(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function initials(n){return esc((n||"R").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase())}
-async function fetchStations(path,max){
-  const r=await fetch(API+path,{headers:{"User-Agent":"JuRadiosByJardel/1.0"}});
-  if(!r.ok)throw new Error("api");
-  const list=await r.json();
-  return list.filter(s=>s.url_resolved&&!/\.m3u8(\?|$)/i.test(s.url_resolved))
-    .sort((a,b)=>scoreStream(b)-scoreStream(a)).slice(0,max||40);
+const warmOrigins=new Set();
+function preconnect(u){try{const o=new URL(u).origin;if(warmOrigins.has(o))return;warmOrigins.add(o);
+  const l=document.createElement("link");l.rel="preconnect";l.href=o;l.crossOrigin="anonymous";document.head.appendChild(l)}catch(e){}}
+async function fetchStations(path,max){ // juradios-6 velocidade: cache abre na hora, rede atualiza atras
+  const ck="juradios_st_"+path;let cached=null;try{cached=JSON.parse(localStorage.getItem(ck)||"null")}catch(e){}
+  const net=(async()=>{const r=await fetch(API+path,{headers:{"User-Agent":"JuRadiosByJardel/1.0"}});
+    if(!r.ok)throw new Error("api");
+    const list=await r.json();
+    const out=list.filter(s=>s.url_resolved&&!/\.m3u8(\?|$)/i.test(s.url_resolved))
+      .sort((a,b)=>scoreStream(b)-scoreStream(a)).slice(0,max||40);
+    try{localStorage.setItem(ck,JSON.stringify(out))}catch(e){}
+    return out})();
+  if(cached&&cached.length){net.catch(()=>{});return cached}
+  return net;
 }
 function scoreStream(s){const u=(s.url_resolved||"").toLowerCase(),c=(s.codec||"").toLowerCase();
   return (u.startsWith("https://")?4:0)+(c==="mp3"?3:c==="aac"?2:0)-(c.includes("aac+")||c.includes("aacp")?2:0)}
@@ -163,6 +171,7 @@ function stationCard(s){
 }
 let shown=[], view=null;
 function renderList(title,list,emptyMsg,backLabel,backFn){
+  (list||[]).slice(0,6).forEach(x=>preconnect(x.url_resolved||x.url));
   shown=list;
   $("#main").innerHTML=(backFn?`<button class="back" id="backBtn">‹ ${esc(backLabel||"Voltar")}</button>`:"")
     +`<h2>${esc(title)}</h2>`+(list.length?list.map(stationCard).join(""):`<p class="msg">${esc(emptyMsg||"Nenhuma rádio encontrada.")}</p>`);
@@ -220,12 +229,14 @@ async function refresh(){
   if(view){view();return}
   try{
     if(tab==="top"){
-      const mine=dedupe([...favs,...recents]);let near=[];
-      if(place&&place.state){try{let st=await fetchStations("/stations/search?countrycode=BR&state="+encodeURIComponent(place.state)+"&limit=300&order=clickcount&reverse=true&hidebroken=true",300);
-        if(place.uf==="MA")st=withFcFm(st);
-        near=place.city?st.filter(x=>inCity(x,place.city)):st.slice(0,40);
-        if(place.city&&!near.length)near=st.slice(0,40)}catch(e){}}
-      const top=await fetchStations("/stations/bycountry/Brazil?limit=40&order=clickcount&reverse=true&hidebroken=true").catch(()=>FALLBACK);
+      const mine=dedupe([...favs,...recents]);
+      const [near,top]=await Promise.all([
+        (async()=>{if(!place||!place.state)return[];
+          try{let st=await fetchStations("/stations/search?countrycode=BR&state="+encodeURIComponent(place.state)+"&limit=300&order=clickcount&reverse=true&hidebroken=true",300);
+            if(place.uf==="MA")st=withFcFm(st);
+            let n=place.city?st.filter(x=>inCity(x,place.city)):st.slice(0,40);
+            if(place.city&&!n.length)n=st.slice(0,40);return n}catch(e){return[]}})(),
+        fetchStations("/stations/bycountry/Brazil?limit=40&order=clickcount&reverse=true&hidebroken=true").catch(()=>FALLBACK)]);
       const title=place?("📍 Perto de você • "+[place.city,place.uf].filter(Boolean).join("/")):(mine.length?"♥ Suas favoritas e recentes":"🇧🇷 Mais ouvidas do Brasil");
       view=null;renderList(title,dedupe([...mine,...near,...top]).slice(0,60));
       $("#main").insertAdjacentHTML("afterbegin",`<button class="back" id="placeBtn">📍 ${place?"Trocar minha cidade/estado":"Escolher minha cidade/estado"}</button>`);
@@ -314,7 +325,8 @@ function syncPlayer(){
 let candidates=[],candIdx=0,preferredIdx=0,triedInCycle=0,playToken=0;
 let attempt=0,reconnectTimer=null,attemptStartedAt=0;
 let lastProgressAt=0,lastTime=-1,lastBuffered=-1,healthySince=0,suppressPauseUntil=0;
-const backoffMs=()=>Math.min(30000,1000*Math.pow(2,attempt)); // 1,2,4,8,16,30,30…
+const BACKOFF=[0,400,900,1800,3500,6000,10000];const backoffMs=()=>BACKOFF[Math.min(attempt,BACKOFF.length-1)]; // juradios-6: volta rapido, teto 10s
+function bufferedAhead(){try{const b=audio.buffered;return b.length?Math.max(0,b.end(b.length-1)-(audio.currentTime||0)):0}catch(e){return 0}}
 function clearReconnect(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}}
 function internalPause(){suppressPauseUntil=Date.now()+600;try{audio.pause()}catch(e){}}
 function startAttempt(idx){
@@ -325,8 +337,7 @@ function startAttempt(idx){
   isPlaying=false;healthySince=0;lastTime=-1;lastBuffered=-1;
   attemptStartedAt=lastProgressAt=Date.now();
   statusText=(attempt>0||triedInCycle>0)?"RECONECTANDO…":"CONECTANDO…";syncPlayer();
-  internalPause();audio.removeAttribute("src");audio.load();
-  audio.src=candidates[candIdx];audio.load();
+  audio.preload="auto";audio.src=candidates[candIdx];audio.load(); // uma carga so: tocar rapido
   const p=audio.play();
   if(p&&p.catch)p.catch(()=>{if(token===playToken&&wantPlaying)failAttempt("play")});
 }
@@ -342,7 +353,7 @@ function failAttempt(reason){
   isPlaying=false;healthySince=0;
   // Stream que estava tocando e caiu: tenta o mesmo endereço bom primeiro.
   if(wasPlaying&&(reason==="error"||reason==="ended"||reason==="stall")){
-    scheduleReconnect(1000);return;
+    scheduleReconnect(0);return;
   }
   triedInCycle++;
   if(triedInCycle<candidates.length){startAttempt(candIdx+1);return} // próximo reserva já
@@ -351,8 +362,8 @@ function failAttempt(reason){
 function resumeNow(){ // internet voltou / tela voltou / app voltou
   if(!wantPlaying||!current)return;
   const now=Date.now();
-  if(isPlaying&&now-lastProgressAt<6000)return; // tocando bem, não mexe
-  if(!audio.paused&&now-attemptStartedAt<4000)return; // tentativa recém-iniciada
+  if(isPlaying&&now-lastProgressAt<3000)return; // tocando bem, não mexe
+  if(!audio.paused&&now-attemptStartedAt<2000)return; // tentativa recém-iniciada
   clearReconnect();triedInCycle=0;startAttempt(preferredIdx);
 }
 function watchdog(){
@@ -364,11 +375,11 @@ function watchdog(){
       if(end>lastBuffered+0.5){lastBuffered=end;lastProgressAt=now}
     }
   }catch(e){}
-  if(isPlaying&&healthySince&&now-healthySince>15000)attempt=0; // saudável: zera a espera
-  if(now-lastProgressAt>12000)failAttempt("stall"); // waiting/stalled/tempo parado/conexão pendurada
-  else if(audio.paused&&now>suppressPauseUntil&&now-lastProgressAt>3000)scheduleReconnect(1000);
+  if(isPlaying&&healthySince&&now-healthySince>8000)attempt=0; // saudável: zera a espera
+  if(now-lastProgressAt>6000&&bufferedAhead()<2.5)failAttempt("stall"); // waiting/stalled/tempo parado/conexão pendurada
+  else if(audio.paused&&now>suppressPauseUntil&&now-lastProgressAt>1500)scheduleReconnect(400);
 }
-setInterval(watchdog,2000);
+setInterval(watchdog,1500);
 window.__juRadioWatchdog=watchdog; // serviço Android chama com a tela apagada
 window.__juRadioResume=resumeNow;
 function playStation(s){
@@ -435,7 +446,7 @@ audio.addEventListener("error",()=>{
 });
 audio.addEventListener("pause",()=>{
   // Pausa que não foi nossa nem da pessoa (sistema, ligação, outro app): volta.
-  if(wantPlaying&&current&&Date.now()>suppressPauseUntil)scheduleReconnect(1500);
+  if(wantPlaying&&current&&Date.now()>suppressPauseUntil)scheduleReconnect(400);
 });
 window.addEventListener("online",resumeNow);
 window.addEventListener("offline",()=>{
