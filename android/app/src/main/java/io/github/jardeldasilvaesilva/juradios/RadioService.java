@@ -12,14 +12,19 @@ import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.PowerManager;
 
 /**
  * Serviço em primeiro plano do Ju Rádios: notificação de mídia fixa com
  * Pausar/Tocar e Fechar, MediaSession (controles do sistema/fone) e
- * wake lock parcial enquanto toca. O áudio mora na WebView; os botões
- * chamam window.__juRadioToggle/__juRadioStop na página.
+ * wake lock parcial enquanto a pessoa quer ouvir (tocando ou
+ * reconectando). O áudio mora na WebView; os botões chamam
+ * window.__juRadioPlay/__juRadioPause/__juRadioStop na página, e um vigia
+ * chama window.__juRadioWatchdog a cada 15s com a tela apagada, quando o
+ * temporizador da página pode atrasar. Só para no pausar/fechar dela.
  */
 public class RadioService extends Service {
     static final String ACTION_UPDATE = "juradios.UPDATE";
@@ -31,7 +36,17 @@ public class RadioService extends Service {
     private MediaSession session;
     private PowerManager.WakeLock wake;
     private String name = "Ju Rádios";
-    private boolean playing = false;
+    private boolean playing = false; // desejo da pessoa, vindo da página
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable watchdog = new Runnable() {
+        @Override public void run() {
+            if (!playing) return;
+            if (MainActivity.instance != null)
+                MainActivity.instance.js(
+                    "window.__juRadioWatchdog&&window.__juRadioWatchdog()");
+            handler.postDelayed(this, 15000);
+        }
+    };
 
     @Override public void onCreate() {
         super.onCreate();
@@ -42,8 +57,10 @@ public class RadioService extends Service {
         }
         session = new MediaSession(this, "JuRadios");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { toggle(); }
-            @Override public void onPause() { toggle(); }
+            // Explícito, nunca alternar: pausa do sistema/fone é desejo de
+            // pausar; play é desejo de tocar. Alternar dessincronizava.
+            @Override public void onPlay() { jsPlay(); }
+            @Override public void onPause() { jsPause(); }
             @Override public void onStop() { stopAll(); }
         });
         session.setActive(true);
@@ -65,12 +82,22 @@ public class RadioService extends Service {
         return START_STICKY;
     }
 
-    private void toggle() {
+    private void toggle() { // botão da notificação, conforme o desejo atual
+        if (playing) jsPause(); else jsPlay();
+    }
+
+    private void jsPlay() {
         if (MainActivity.instance != null)
-            MainActivity.instance.js("window.__juRadioToggle&&window.__juRadioToggle()");
+            MainActivity.instance.js("window.__juRadioPlay&&window.__juRadioPlay()");
+    }
+
+    private void jsPause() {
+        if (MainActivity.instance != null)
+            MainActivity.instance.js("window.__juRadioPause&&window.__juRadioPause()");
     }
 
     private void stopAll() {
+        handler.removeCallbacks(watchdog);
         if (MainActivity.instance != null)
             MainActivity.instance.js("window.__juRadioStop&&window.__juRadioStop()");
         playing = false;
@@ -98,8 +125,12 @@ public class RadioService extends Service {
                               : PlaybackState.STATE_PAUSED,
                       PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1f)
             .build());
+        // Wake lock e vigia seguem o desejo: reconectando também precisa
+        // de CPU acordada, senão a reconexão dorme junto com a tela.
         if (playing && wake != null && !wake.isHeld()) wake.acquire(6 * 60 * 60 * 1000L);
         if (!playing && wake != null && wake.isHeld()) wake.release();
+        handler.removeCallbacks(watchdog);
+        if (playing) handler.postDelayed(watchdog, 15000);
 
         Intent open = new Intent(this, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -111,7 +142,8 @@ public class RadioService extends Service {
         Notification n = b
             .setSmallIcon(android.R.drawable.ic_media_play)
             .setContentTitle(name)
-            .setContentText(playing ? "● Ao vivo — Ju Rádios" : "Pausado — Ju Rádios")
+            .setContentText(playing ? "● Ao vivo — Ju Rádios (reconecta sozinha)"
+                                    : "Pausado — Ju Rádios")
             .setContentIntent(PendingIntent.getActivity(this, 0, open, f))
             .setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
@@ -135,6 +167,7 @@ public class RadioService extends Service {
     }
 
     @Override public void onDestroy() {
+        handler.removeCallbacks(watchdog);
         if (wake != null && wake.isHeld()) wake.release();
         if (session != null) { session.setActive(false); session.release(); }
         super.onDestroy();

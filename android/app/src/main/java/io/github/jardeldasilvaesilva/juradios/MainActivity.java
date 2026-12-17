@@ -25,8 +25,10 @@ public class MainActivity extends Activity {
     private WebView web;
 
     public class Bridge {
+        // wantPlaying é o desejo da pessoa (tocando ou reconectando), não o
+        // som do instante: é ele que mantém serviço, wake lock e vigia vivos.
         @JavascriptInterface
-        public void playing(String name, boolean isPlaying) {
+        public void playing(String name, boolean wantPlaying) {
             runOnUiThread(() -> {
                 if (name == null || name.isEmpty()) {
                     stopService(new Intent(MainActivity.this, RadioService.class));
@@ -35,7 +37,7 @@ public class MainActivity extends Activity {
                 Intent i = new Intent(MainActivity.this, RadioService.class);
                 i.setAction(RadioService.ACTION_UPDATE);
                 i.putExtra("name", name);
-                i.putExtra("playing", isPlaying);
+                i.putExtra("playing", wantPlaying);
                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i);
                 else startService(i);
             });
@@ -68,6 +70,12 @@ public class MainActivity extends Activity {
 
     void js(String code) {
         if (web != null) web.evaluateJavascript(code, null);
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Voltou para a tela: se a rádio caiu enquanto estava fora, reconecta já.
+        js("window.__juRadioResume&&window.__juRadioResume()");
     }
 
     @Override public void onBackPressed() {
