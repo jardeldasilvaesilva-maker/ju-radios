@@ -35,7 +35,22 @@ jobs:
           fi
       - name: Auto version
         run: |
-          CODE=$((100 + ${{ github.run_number }}))
+          CODE=$(python3 - <<'PY'
+          import json,urllib.request
+          fields=['apkVersionCode']
+          def codes(j): return [int(j.get(f) or 0) for f in fields]
+          local=0
+          try: local=max(codes(json.load(open('version.json'))))
+          except Exception: pass
+          live=0
+          try:
+              req=urllib.request.Request('https://jardeldasilvaesilva-maker.github.io/ju-radios/version.json?t=1',headers={'Cache-Control':'no-cache'})
+              live=max(codes(json.load(urllib.request.urlopen(req,timeout=10))))
+          except Exception: pass
+          print(max(100+${{ github.run_number }},local+1 if local else 0,live+1 if live else 0))
+          PY
+          )
+          echo "CODE=$CODE" >> "$GITHUB_ENV"
           sed -i "s/versionCode [0-9]*/versionCode $CODE/" android/app/build.gradle
           sed -i "s/versionName \"[^\"]*\"/versionName \"1.0.${{ github.run_number }}\"/" android/app/build.gradle
       - name: Build release APK
@@ -52,10 +67,18 @@ jobs:
         with:
           name: Ju-Radios-APK
           path: Ju-Radios.apk
+      - name: Grava codigo do APK no version.json
+        run: |
+          python3 - <<'PY'
+          import json
+          j=json.load(open('version.json'))
+          j['apkVersionCode']=max(int(j.get('apkVersionCode') or 0),int(__import__('os').environ.get('CODE') or 0))
+          json.dump(j,open('version.json','w'),ensure_ascii=False,indent=2)
+          PY
       - name: Commit APK to repo root for Pages direct link
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add -f Ju-Radios.apk
+          git add -f Ju-Radios.apk version.json
           git commit -m "Publica Ju-Radios.apk [skip ci]" || echo "APK unchanged"
           git push
