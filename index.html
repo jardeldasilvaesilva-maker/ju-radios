@@ -471,17 +471,17 @@ if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch((
 </script>
 <script>/* Atualizacao APK um toque (Ju Radios): so dentro do APK Android */
 (function(){try{if(!window.AndroidBridge||!AndroidBridge.updateApk||!AndroidBridge.apkVersionCode)return;
-var installed=AndroidBridge.apkVersionCode(),shown=false;
+var installed=AndroidBridge.apkVersionCode(),shown=false,lastCheck=0;
 window.__apkUpd=function(pct,st){var b=document.getElementById("apkUpdBtn");if(!b)return;
  if(st==="downloading")b.textContent="Baixando "+(pct>=0?pct+"%":"...");
- else if(st==="installing")b.textContent="Confirme a instalacao";
+ else if(st==="installing")b.textContent="Confirme a instalação";
  else if(st==="permission"){b.disabled=false;b.textContent="Atualizar agora";}
  else if(st==="error"){b.disabled=false;b.textContent="Tentar de novo";}};
-function check(){fetch("https://jardeldasilvaesilva-maker.github.io/ju-radios/version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
+function check(){var now=Date.now();if(now-lastCheck<60000)return;lastCheck=now;fetch("https://jardeldasilvaesilva-maker.github.io/ju-radios/version.json?t="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){
  var code=j&&j["apkVersionCode"];if(!code||code<=installed||shown)return;shown=true;
  var bar=document.createElement("div");bar.setAttribute("role","alert");
  bar.style.cssText="position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;background:#1d1430;color:#fff;border:1px solid #7c5cff;border-radius:16px;padding:14px;font:600 15px system-ui;box-shadow:0 8px 30px rgba(0,0,0,.45);display:flex;gap:10px;align-items:center";
- bar.innerHTML='<div style="flex:1">Nova versao do Ju Radios<br><small style="font-weight:400;opacity:.85">Um toque: baixa e voce confirma. Seus dados ficam.</small></div>';
+ bar.innerHTML='<div style="flex:1">Nova versão do Ju Radios<br><small style="font-weight:400;opacity:.85">Um toque: baixa e você confirma. Seus dados ficam.</small></div>';
  var btn=document.createElement("button");btn.id="apkUpdBtn";btn.textContent="Atualizar agora";
  btn.style.cssText="background:linear-gradient(90deg,#ff5c8a,#ff9a3d);color:#fff;border:0;border-radius:12px;padding:12px 16px;font:700 15px system-ui";
  btn.onclick=function(){btn.disabled=true;btn.textContent="Baixando...";AndroidBridge.updateApk("https://jardeldasilvaesilva-maker.github.io/ju-radios/Ju-Radios.apk");};
