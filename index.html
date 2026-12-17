@@ -80,7 +80,7 @@ h2{font-size:19px;margin:20px 18px 10px}
 const API="https://de1.api.radio-browser.info/json";
 const $=s=>document.querySelector(s);
 const audio=$("#audio");
-let current=null, playing=false, retries=0;
+let current=null, wantPlaying=false, isPlaying=false; // desejo da pessoa x som saindo de verdade
 const GENRES=[["Sertanejo","sertanejo","#b45309,#f97316"],["Pagode","pagode","#be185d,#ec4899"],["Forró","forro","#c2410c,#fb923c"],["Gospel","gospel","#6d28d9,#a855f7"],["Pop","pop","#db2777,#f472b6"],["Rock","rock","#374151,#6b7280"],["Notícias","news","#1d4ed8,#38bdf8"],["MPB","mpb","#047857,#34d399"],["Axé","axe","#ea580c,#facc15"],["Samba","samba","#7c2d12,#f97316"]];
 const FCFM={name:"Rádio FC FM 96.5",url_resolved:"https://9956.brasilstream.com.br/stream",favicon:"",tags:"Codó,Maranhão,pop,notícias,variedades",state:"Maranhão",country:"Brazil",codec:"AAC",bitrate:128}; // fora do Radio Browser: entra em MA/Codó e na busca, sem destaque fixo
 const FALLBACK=[
@@ -129,12 +129,26 @@ async function fetchStations(path,max){
 function scoreStream(s){const u=(s.url_resolved||"").toLowerCase(),c=(s.codec||"").toLowerCase();
   return (u.startsWith("https://")?4:0)+(c==="mp3"?3:c==="aac"?2:0)-(c.includes("aac+")||c.includes("aacp")?2:0)}
 function streamCandidates(s){
-  const raw=s.url_resolved||s.url||"",out=[];
-  const add=u=>{if(u&&!out.includes(u))out.push(u)};
-  if(raw.startsWith("http://"))add("https://"+raw.slice(7)); // mixed content: tenta HTTPS primeiro
-  add(raw);
-  if(raw.endsWith(";"))add(raw.slice(0,-1)); else if(/:\d+\/?$/.test(raw))add(raw.replace(/\/?$/,"/;"));
-  return out;
+  // Reservas em ordem: HTTPS primeiro (mixed content), original, variantes
+  // Icecast/Shoutcast com ";" e "/;", e a URL não resolvida se for stream direto.
+  const out=[];
+  const add=u=>{if(u&&!/;;/.test(u)&&!out.includes(u))out.push(u)};
+  const https=u=>u.startsWith("http://")?"https://"+u.slice(7):u;
+  const semiVariants=u=>{
+    const v=[];
+    if(u.endsWith("/;"))v.push(u.slice(0,-2)||u,u.slice(0,-1));
+    else if(u.endsWith(";"))v.push(u.slice(0,-1));
+    else{if(/^https?:\/\/[^/]+\/.+/.test(u))v.push(u+";");v.push(u.replace(/\/?$/,"/;"))}
+    return v;
+  };
+  const bases=[s.url_resolved,s.url].filter((u,i,a)=>u&&a.indexOf(u)===i
+    &&!/\.(m3u8|m3u|pls)(\?|$)/i.test(u)); // playlist não toca direto no <audio>
+  bases.forEach(raw=>{
+    add(https(raw));add(raw);
+    semiVariants(https(raw)).forEach(add);
+    semiVariants(raw).forEach(add);
+  });
+  return out.slice(0,10);
 }
 function withFcFm(list){return [FCFM,...list.filter(s=>key(s)!==key(FCFM)&&!/9956\.brasilstream/.test(s.url_resolved||""))]}
 let place=load("juradios_place",null); // {city,uf,state} escolhido pela pessoa, sem GPS
@@ -145,7 +159,7 @@ function stationCard(s){
   <div class="meta"><div class="name">${esc(s.name)}</div><div class="info">${esc([s.state,s.country,s.codec,s.bitrate?s.bitrate+" kbps":""].filter(Boolean).join(" • "))}</div>
   <div class="info">${esc((s.tags||"").split(",").slice(0,3).join(", "))}</div></div>
   <button class="heart ${fav?"on":""}" data-fav="${esc(key(s))}" title="Favoritar">${fav?"♥":"♡"}</button>
-  <button class="play" data-play="${esc(key(s))}" title="Tocar">${isCur&&playing?"⏸":"▶"}</button></div>`;
+  <button class="play" data-play="${esc(key(s))}" title="Tocar">${isCur&&wantPlaying?"⏸":"▶"}</button></div>`;
 }
 let shown=[], view=null;
 function renderList(title,list,emptyMsg,backLabel,backFn){
@@ -265,66 +279,174 @@ function toggleFav(s){
   else favs.unshift(s);
   save("juradios_favs",favs);syncPlayer();
 }
+let statusText="ESCOLHA UMA RÁDIO";
 function syncPlayer(){
-  $("#bigPlay").textContent=playing?"⏸":"▶";
-  $("#liveTag").textContent=current?(playing?"● AO VIVO":"PAUSADO"):"ESCOLHA UMA RÁDIO";
+  // Botão/notificação refletem o DESEJO (wantPlaying), não o som do instante:
+  // reconectando continua mostrando ⏸, só volta a ▶ se a pessoa pausar.
+  $("#bigPlay").textContent=wantPlaying?"⏸":"▶";
+  $("#liveTag").textContent=current?statusText:"ESCOLHA UMA RÁDIO";
   if(current){
     $("#nowName").textContent=current.name;
     $("#nowInfo").textContent=[current.state,current.country,current.codec].filter(Boolean).join(" • ");
     $("#nowCover").innerHTML=current.favicon?`<img src="${esc(current.favicon)}" alt="" onerror="this.parentNode.textContent='📻'">`:"📻";
     $("#nowHeart").textContent=isFav(current)?"♥":"♡";
     $("#nowHeart").classList.toggle("on",isFav(current));
+  }else{
+    $("#nowName").textContent="Nada tocando";
+    $("#nowInfo").textContent="Toque no ▶ de uma rádio";
+    $("#nowCover").textContent="📻";
+    $("#nowHeart").textContent="♡";
+    $("#nowHeart").classList.remove("on");
   }
-  if(window.AndroidBridge&&AndroidBridge.playing)AndroidBridge.playing(current?current.name:"",playing);
+  if(window.AndroidBridge&&AndroidBridge.playing)AndroidBridge.playing(current?current.name:"",wantPlaying);
   if("mediaSession"in navigator&&current){
     navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:"Ju Rádios by Jardel",album:"Rádio ao vivo"});
-    navigator.mediaSession.playbackState=playing?"playing":"paused";
+    navigator.mediaSession.playbackState=wantPlaying?"playing":"paused";
   }
   document.querySelectorAll("[data-play]").forEach(b=>{
-    b.textContent=(current&&b.dataset.play===key(current)&&playing)?"⏸":"▶";
+    b.textContent=(current&&b.dataset.play===key(current)&&wantPlaying)?"⏸":"▶";
   });
 }
-let candidates=[],candIdx=0,playToken=0;
-function tryCandidate(){
+// ---- Reconexão sem desistir enquanto a pessoa quer ouvir ----
+// Só para de tentar quando ela pausa, fecha ou troca de rádio. Erro, fim do
+// stream, travamento, pausa do sistema, volta da internet e volta da tela
+// reconectam: primeiro os streams reserva, depois espera crescente 1s→30s.
+let candidates=[],candIdx=0,preferredIdx=0,triedInCycle=0,playToken=0;
+let attempt=0,reconnectTimer=null,attemptStartedAt=0;
+let lastProgressAt=0,lastTime=-1,lastBuffered=-1,healthySince=0,suppressPauseUntil=0;
+const backoffMs=()=>Math.min(30000,1000*Math.pow(2,attempt)); // 1,2,4,8,16,30,30…
+function clearReconnect(){if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null}}
+function internalPause(){suppressPauseUntil=Date.now()+600;try{audio.pause()}catch(e){}}
+function startAttempt(idx){
+  if(!wantPlaying||!current||!candidates.length)return;
+  clearReconnect();
+  candIdx=((idx%candidates.length)+candidates.length)%candidates.length;
   const token=++playToken;
-  audio.pause();audio.removeAttribute("src");audio.load();
+  isPlaying=false;healthySince=0;lastTime=-1;lastBuffered=-1;
+  attemptStartedAt=lastProgressAt=Date.now();
+  statusText=(attempt>0||triedInCycle>0)?"RECONECTANDO…":"CONECTANDO…";syncPlayer();
+  internalPause();audio.removeAttribute("src");audio.load();
   audio.src=candidates[candIdx];audio.load();
-  $("#liveTag").textContent="CONECTANDO…";
-  audio.play().then(()=>{if(token===playToken){playing=true;syncPlayer()}}).catch(()=>{
-    if(token!==playToken)return;
-    if(candIdx<candidates.length-1){candIdx++;tryCandidate()}
-    else{playing=false;syncPlayer();alert("Esta rádio não respondeu agora. Tente outra.")}
-  });
+  const p=audio.play();
+  if(p&&p.catch)p.catch(()=>{if(token===playToken&&wantPlaying)failAttempt("play")});
 }
+function scheduleReconnect(delayMs){
+  if(!wantPlaying||!current||reconnectTimer)return;
+  isPlaying=false;healthySince=0;statusText="RECONECTANDO…";syncPlayer();
+  const delay=(delayMs!=null)?delayMs:backoffMs();attempt++;
+  reconnectTimer=setTimeout(()=>{reconnectTimer=null;triedInCycle=0;startAttempt(preferredIdx)},delay);
+}
+function failAttempt(reason){
+  if(!wantPlaying||!current||reconnectTimer)return;
+  const wasPlaying=isPlaying;
+  isPlaying=false;healthySince=0;
+  // Stream que estava tocando e caiu: tenta o mesmo endereço bom primeiro.
+  if(wasPlaying&&(reason==="error"||reason==="ended"||reason==="stall")){
+    scheduleReconnect(1000);return;
+  }
+  triedInCycle++;
+  if(triedInCycle<candidates.length){startAttempt(candIdx+1);return} // próximo reserva já
+  scheduleReconnect(); // ciclo inteiro falhou: espera crescente e recomeça, sem desistir
+}
+function resumeNow(){ // internet voltou / tela voltou / app voltou
+  if(!wantPlaying||!current)return;
+  const now=Date.now();
+  if(isPlaying&&now-lastProgressAt<6000)return; // tocando bem, não mexe
+  if(!audio.paused&&now-attemptStartedAt<4000)return; // tentativa recém-iniciada
+  clearReconnect();triedInCycle=0;startAttempt(preferredIdx);
+}
+function watchdog(){
+  if(!wantPlaying||!current||reconnectTimer)return;
+  const now=Date.now();
+  try{ // buffer avançando também é progresso (tempo pode congelar em live)
+    if(audio.buffered.length&&!audio.paused){
+      const end=audio.buffered.end(audio.buffered.length-1);
+      if(end>lastBuffered+0.5){lastBuffered=end;lastProgressAt=now}
+    }
+  }catch(e){}
+  if(isPlaying&&healthySince&&now-healthySince>15000)attempt=0; // saudável: zera a espera
+  if(now-lastProgressAt>12000)failAttempt("stall"); // waiting/stalled/tempo parado/conexão pendurada
+  else if(audio.paused&&now>suppressPauseUntil&&now-lastProgressAt>3000)scheduleReconnect(1000);
+}
+setInterval(watchdog,2000);
+window.__juRadioWatchdog=watchdog; // serviço Android chama com a tela apagada
+window.__juRadioResume=resumeNow;
 function playStation(s){
-  current=s;retries=0;candidates=streamCandidates(s);candIdx=0;playing=false;syncPlayer();
+  current=s;wantPlaying=true;attempt=0;triedInCycle=0;preferredIdx=0;
+  candidates=streamCandidates(s);
   recents=[s,...recents.filter(r=>key(r)!==key(s))].slice(0,20);save("juradios_recents",recents);
-  tryCandidate();
+  startAttempt(0);
 }
 function toggleStation(s){
   if(current&&key(current)===key(s)){togglePlay();return}
   playStation(s);
 }
-function togglePlay(){
+function userPause(){
+  wantPlaying=false;isPlaying=false;healthySince=0;
+  clearReconnect();playToken++;
+  internalPause();audio.removeAttribute("src");audio.load();
+  statusText="PAUSADO";syncPlayer();
+}
+function userPlay(){
   if(!current){if(shown.length)playStation(shown[0]);return}
-  if(playing){audio.pause();playing=false;syncPlayer()}
-  else{candidates=streamCandidates(current);candIdx=0;tryCandidate()}
+  wantPlaying=true;attempt=0;triedInCycle=0;
+  candidates=streamCandidates(current);
+  if(preferredIdx>=candidates.length)preferredIdx=0;
+  startAttempt(preferredIdx);
+}
+function togglePlay(){
+  if(!current){userPlay();return}
+  if(wantPlaying)userPause();else userPlay();
 }
 window.__juRadioToggle=togglePlay;
-window.__juRadioStop=()=>{audio.pause();audio.removeAttribute("src");playing=false;syncPlayer()};
+window.__juRadioPlay=userPlay;
+window.__juRadioPause=()=>{if(wantPlaying)userPause()};
+window.__juRadioStop=()=>{
+  wantPlaying=false;isPlaying=false;healthySince=0;
+  clearReconnect();playToken++;
+  internalPause();audio.removeAttribute("src");audio.load();
+  current=null;statusText="ESCOLHA UMA RÁDIO";syncPlayer(); // nome vazio encerra o serviço Android
+};
 $("#bigPlay").onclick=togglePlay;
 $("#nowHeart").onclick=()=>{if(current){toggleFav(current);refresh()}};
-audio.addEventListener("playing",()=>{playing=true;retries=0;syncPlayer()});
-audio.addEventListener("waiting",()=>{if(current)$("#liveTag").textContent="CONECTANDO…"});
-audio.addEventListener("error",()=>{
-  if(!current||!audio.getAttribute("src"))return;
-  if(candIdx<candidates.length-1){candIdx++;tryCandidate();return}
-  if(retries<2){retries++;candIdx=0;setTimeout(tryCandidate,1500)}
-  else{playing=false;syncPlayer()}
+audio.addEventListener("playing",()=>{
+  if(!wantPlaying)return;
+  isPlaying=true;preferredIdx=candIdx;triedInCycle=0;
+  lastProgressAt=Date.now();if(!healthySince)healthySince=Date.now();
+  clearReconnect();statusText="● AO VIVO";syncPlayer();
 });
+audio.addEventListener("timeupdate",()=>{
+  if(audio.currentTime>0&&audio.currentTime!==lastTime){
+    lastTime=audio.currentTime;lastProgressAt=Date.now();
+    if(wantPlaying&&!isPlaying&&!audio.paused){
+      isPlaying=true;preferredIdx=candIdx;triedInCycle=0;
+      if(!healthySince)healthySince=Date.now();
+      statusText="● AO VIVO";syncPlayer();
+    }
+  }
+});
+const buffering=()=>{if(wantPlaying&&current){healthySince=0;statusText="CONECTANDO…";syncPlayer()}};
+audio.addEventListener("waiting",buffering); // vigia decide se vira reconexão
+audio.addEventListener("stalled",buffering);
+audio.addEventListener("ended",()=>{if(wantPlaying)failAttempt("ended")});
+audio.addEventListener("error",()=>{
+  if(!wantPlaying||!current||!audio.getAttribute("src"))return;
+  failAttempt("error");
+});
+audio.addEventListener("pause",()=>{
+  // Pausa que não foi nossa nem da pessoa (sistema, ligação, outro app): volta.
+  if(wantPlaying&&current&&Date.now()>suppressPauseUntil)scheduleReconnect(1500);
+});
+window.addEventListener("online",resumeNow);
+window.addEventListener("offline",()=>{
+  if(wantPlaying&&current){statusText="RECONECTANDO…";syncPlayer()}
+});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)resumeNow()});
+window.addEventListener("pageshow",resumeNow);
+window.addEventListener("focus",resumeNow);
 if("mediaSession"in navigator){
-  navigator.mediaSession.setActionHandler("play",()=>{if(!playing)togglePlay()});
-  navigator.mediaSession.setActionHandler("pause",()=>{if(playing)togglePlay()});
+  navigator.mediaSession.setActionHandler("play",userPlay);
+  navigator.mediaSession.setActionHandler("pause",()=>{if(wantPlaying)userPause()});
   navigator.mediaSession.setActionHandler("stop",()=>window.__juRadioStop());
 }
 const vol=$("#vol");
