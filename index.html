@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b0f2e">
+<title>Ju Rádios by Jardel</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-512.png">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:linear-gradient(180deg,#2a1450,#12081f 55%,#0a0514);color:#fff;min-height:100vh;padding-bottom:190px}
+header{padding:22px 18px 8px;display:flex;align-items:center;gap:14px}
+.logo{width:58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899 55%,#f97316);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;flex:none}
+h1{margin:0;font-size:27px} .sub{color:#c4b5fd;font-size:14px}
+.search{display:flex;gap:8px;padding:12px 16px;position:sticky;top:0;background:rgba(18,8,31,.92);backdrop-filter:blur(8px);z-index:5}
+.search input{flex:1;min-width:0;padding:14px;border-radius:16px;border:1px solid #5b21b6;background:#241040;color:#fff;font-size:16px}
+.btn{border:0;border-radius:16px;padding:0 18px;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,#ec4899,#f97316);cursor:pointer}
+.btn.ghost{background:#2e1a52;border:1px solid #5b21b6}
+nav{display:flex;gap:8px;overflow-x:auto;padding:6px 16px 4px;scrollbar-width:none}
+.chip{flex:none;border:1px solid #5b21b6;background:#241040;color:#e9d5ff;border-radius:999px;padding:10px 16px;font-weight:700;cursor:pointer}
+.chip.on{background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff;border-color:transparent}
+h2{font-size:19px;margin:20px 18px 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;padding:0 16px}
+.genre{border:0;border-radius:18px;padding:20px 14px;color:#fff;font-weight:900;font-size:17px;text-align:left;cursor:pointer;min-height:76px}
+.card{display:flex;gap:12px;align-items:center;background:rgba(46,26,82,.72);border:1px solid #4c1d95;border-radius:18px;padding:12px;margin:0 16px 10px}
+.cover{width:56px;height:56px;border-radius:16px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:19px;background:linear-gradient(135deg,#7c3aed,#ec4899);overflow:hidden}
+.cover img{width:100%;height:100%;object-fit:cover}
+.meta{flex:1;min-width:0}.name{font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.info{color:#c4b5fd;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.play{width:52px;height:52px;border-radius:50%;border:0;flex:none;color:#fff;font-size:20px;background:linear-gradient(135deg,#ec4899,#f97316);cursor:pointer}
+.heart{border:0;background:transparent;font-size:23px;cursor:pointer;color:#a78bfa;flex:none}
+.heart.on{color:#f472b6}
+.msg{margin:14px 18px;color:#c4b5fd}
+#player{position:fixed;left:10px;right:10px;bottom:10px;background:rgba(36,16,64,.97);border:1px solid #7c3aed;border-radius:24px;padding:14px;z-index:10;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+#player .row{display:flex;align-items:center;gap:12px}
+#nowName{font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nowInfo{color:#c4b5fd;font-size:13px}
+#bigPlay{width:64px;height:64px;font-size:26px}
+.vol{display:flex;align-items:center;gap:10px;margin-top:10px}
+.vol button{width:44px;height:44px;border-radius:50%;border:1px solid #5b21b6;background:#2e1a52;color:#fff;font-size:22px;cursor:pointer;flex:none}
+.vol input{flex:1;accent-color:#ec4899}
+.live{color:#fb923c;font-weight:900;font-size:12px;letter-spacing:1px}
+.back{margin:4px 16px 0;border:1px solid #5b21b6;background:#241040;color:#e9d5ff;border-radius:999px;padding:10px 18px;font-weight:800;cursor:pointer}
+.citybtn{border:1px solid #5b21b6;background:rgba(46,26,82,.72);color:#fff;border-radius:18px;padding:16px 14px;font-weight:800;font-size:16px;text-align:left;cursor:pointer;min-height:64px}
+.citybtn small{display:block;color:#c4b5fd;font-weight:600;margin-top:4px}
+.citysearch{display:flex;gap:8px;padding:12px 16px 2px}
+.citysearch input{flex:1;min-width:0;padding:13px;border-radius:16px;border:1px solid #5b21b6;background:#241040;color:#fff;font-size:16px}
+</style>
+</head>
+<body>
+<header><div class="logo">JU</div><div><h1>Ju Rádios</h1><div class="sub">by Jardel • rádio ao vivo</div></div></header>
+<div class="search">
+  <input id="q" type="search" placeholder="Nome da rádio ou cidade" enterkeyhint="search">
+  <button class="btn ghost" id="voice" title="Buscar por voz">🎤</button>
+  <button class="btn" id="go">Buscar</button>
+</div>
+<nav id="tabs">
+  <button class="chip on" data-tab="top">🔥 Mais ouvidas</button>
+  <button class="chip" data-tab="genres">🎵 Gêneros</button>
+  <button class="chip" data-tab="states">📍 Estados</button>
+  <button class="chip" data-tab="fav">❤️ Favoritas</button>
+  <button class="chip" data-tab="recent">🕘 Recentes</button>
+</nav>
+<main id="main"><p class="msg">Carregando rádios…</p></main>
+
+<div id="player">
+  <div class="row">
+    <div class="cover" id="nowCover">📻</div>
+    <div class="meta"><div class="live" id="liveTag">ESCOLHA UMA RÁDIO</div><div id="nowName">Nada tocando</div><div id="nowInfo">Toque no ▶ de uma rádio</div></div>
+    <button class="heart" id="nowHeart" title="Favoritar">♡</button>
+    <button class="play" id="bigPlay" title="Tocar/Pausar">▶</button>
+  </div>
+  <div class="vol"><button id="volDown">−</button><input id="vol" type="range" min="0" max="100" value="90"><button id="volUp">+</button><span id="volPct">90%</span></div>
+</div>
+<audio id="audio" preload="none"></audio>
+
+<script>
+"use strict";
+const API="https://de1.api.radio-browser.info/json";
+const $=s=>document.querySelector(s);
+const audio=$("#audio");
+let current=null, playing=false, retries=0;
+const GENRES=[["Sertanejo","sertanejo","#b45309,#f97316"],["Pagode","pagode","#be185d,#ec4899"],["Forró","forro","#c2410c,#fb923c"],["Gospel","gospel","#6d28d9,#a855f7"],["Pop","pop","#db2777,#f472b6"],["Rock","rock","#374151,#6b7280"],["Notícias","news","#1d4ed8,#38bdf8"],["MPB","mpb","#047857,#34d399"],["Axé","axe","#ea580c,#facc15"],["Samba","samba","#7c2d12,#f97316"]];
+const FALLBACK=[
+ {name:"Jovem Pan 100.9",url_resolved:"https://streaming.jovempanfm.com.br/jovempan",favicon:"",tags:"noticias,pop",state:"São Paulo",country:"Brazil",codec:"MP3",bitrate:128},
+ {name:"Mix 106.3",url_resolved:"https://playerservices.streamtheworld.com/api/livestream-redirect/MIXFM_SPAAC.aac",favicon:"",tags:"pop",state:"São Paulo",country:"Brazil",codec:"AAC",bitrate:64}];
+const STATES=[["AC","Acre"],["AL","Alagoas"],["AP","Amapá"],["AM","Amazonas"],["BA","Bahia"],["CE","Ceará"],["DF","Distrito Federal"],["ES","Espírito Santo"],["GO","Goiás"],["MA","Maranhão"],["MT","Mato Grosso"],["MS","Mato Grosso do Sul"],["MG","Minas Gerais"],["PA","Pará"],["PB","Paraíba"],["PR","Paraná"],["PE","Pernambuco"],["PI","Piauí"],["RJ","Rio de Janeiro"],["RN","Rio Grande do Norte"],["RS","Rio Grande do Sul"],["RO","Rondônia"],["RR","Roraima"],["SC","Santa Catarina"],["SP","São Paulo"],["SE","Sergipe"],["TO","Tocantins"]];
+const STATE_COLORS=["#7c3aed,#ec4899","#b45309,#f97316","#047857,#34d399","#1d4ed8,#38bdf8","#be185d,#f472b6","#c2410c,#facc15"];
+const NOT_CITY=new Set(["pop","rock","news","music","musica","música","radio","rádio","fm","am","brasil","brazil","portuguese","portugues","português","sertanejo","pagode","forro","forró","gospel","mpb","axe","axé","samba","jazz","talk","sport","esporte","noticias","notícias","entertainment","journalism","chr","youth","adult","hits","top","live","online","web","ecletica","eclética","comunitaria","comunitária","public","pública","variedades","variety","dance","eletronica","eletrônica","country","romantica","romântica","classicos","clássicos","oldies","flashback","anos 80","anos 90"]);
+const norm=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim();
+function cityCandidates(s){
+  const out=new Set();
+  (s.tags||"").split(",").forEach(t=>{t=t.trim();if(t.length>=3&&t.length<=32&&!NOT_CITY.has(norm(t))&&!/^\d/.test(t))out.add(t)});
+  const parts=String(s.name||"").split(/\s+[-|–—]\s+/);
+  if(parts.length>1){
+    let tail=parts[parts.length-1].replace(/\b(FM|AM)\b/gi,"").replace(/[\d.,]+/g,"").trim();
+    if(tail.length>=3&&tail.length<=32&&!NOT_CITY.has(norm(tail)))out.add(tail);
+  }
+  const byNorm=new Map();out.forEach(c=>{if(!byNorm.has(norm(c)))byNorm.set(norm(c),c)});
+  return [...byNorm.values()];
+}
+function deriveCities(list,stateName){
+  const map=new Map();
+  list.forEach(s=>cityCandidates(s).forEach(c=>{
+    if(norm(c)===norm(stateName))return;
+    const k=norm(c);
+    if(!map.has(k))map.set(k,{name:c,count:0});
+    map.get(k).count++;
+  }));
+  return [...map.values()].sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name,"pt-BR")).slice(0,80);
+}
+const inCity=(s,city)=>norm((s.name||"")+" "+(s.tags||"")).includes(norm(city));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let favs=load("juradios_favs",[]), recents=load("juradios_recents",[]);
+const key=s=>(s.url_resolved||s.url||"")+"|"+s.name;
+const isFav=s=>favs.some(f=>key(f)===key(s));
+function esc(t){return String(t||"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function initials(n){return esc((n||"R").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase())}
+async function fetchStations(path,max){
+  const r=await fetch(API+path,{headers:{"User-Agent":"JuRadiosByJardel/1.0"}});
+  if(!r.ok)throw new Error("api");
+  const list=await r.json();
+  return list.filter(s=>s.url_resolved&&!/\.m3u8(\?|$)/i.test(s.url_resolved)).slice(0,max||40);
+}
+function stationCard(s){
+  const fav=isFav(s), isCur=current&&key(current)===key(s);
+  return `<div class="card"><div class="cover">${s.favicon?`<img src="${esc(s.favicon)}" alt="" onerror="this.remove()">`:initials(s.name)}</div>
+  <div class="meta"><div class="name">${esc(s.name)}</div><div class="info">${esc([s.state,s.country,s.codec,s.bitrate?s.bitrate+" kbps":""].filter(Boolean).join(" • "))}</div>
+  <div class="info">${esc((s.tags||"").split(",").slice(0,3).join(", "))}</div></div>
+  <button class="heart ${fav?"on":""}" data-fav="${esc(key(s))}" title="Favoritar">${fav?"♥":"♡"}</button>
+  <button class="play" data-play="${esc(key(s))}" title="Tocar">${isCur&&playing?"⏸":"▶"}</button></div>`;
+}
+let shown=[], view=null;
+function renderList(title,list,emptyMsg,backLabel,backFn){
+  shown=list;
+  $("#main").innerHTML=(backFn?`<button class="back" id="backBtn">‹ ${esc(backLabel||"Voltar")}</button>`:"")
+    +`<h2>${esc(title)}</h2>`+(list.length?list.map(stationCard).join(""):`<p class="msg">${esc(emptyMsg||"Nenhuma rádio encontrada.")}</p>`);
+  if(backFn)$("#backBtn").onclick=backFn;
+  bindCards();
+}
+function bindCards(){
+  document.querySelectorAll("[data-play]").forEach(b=>b.onclick=()=>{const s=shown.find(x=>key(x)===b.dataset.play);if(s)toggleStation(s)});
+  document.querySelectorAll("[data-fav]").forEach(b=>b.onclick=()=>{const s=shown.find(x=>key(x)===b.dataset.fav);if(s){toggleFav(s);refresh()}});
+}
+let tab="top";
+function renderStates(){
+  view=renderStates;
+  $("#main").innerHTML="<h2>Estados</h2><p class='msg'>Escolha o estado, depois a cidade.</p><div class='grid'>"
+    +STATES.map((s,i)=>`<button class="genre" data-state="${s[0]}" data-name="${esc(s[1])}" style="background:linear-gradient(135deg,${STATE_COLORS[i%STATE_COLORS.length]})">${s[0]}<small style="display:block;font-size:14px;font-weight:700">${esc(s[1])}</small></button>`).join("")+"</div>";
+  document.querySelectorAll("[data-state]").forEach(b=>b.onclick=()=>openState(b.dataset.state,b.dataset.name));
+}
+async function openState(uf,name){
+  $("#main").innerHTML=`<p class='msg'>Buscando rádios de ${esc(name)}…</p>`;
+  try{
+    const list=await fetchStations("/stations/search?countrycode=BR&state="+encodeURIComponent(name)+"&limit=300&order=clickcount&reverse=true&hidebroken=true",300);
+    renderStateCities(uf,name,list);
+  }catch(e){$("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>"}
+}
+function renderStateCities(uf,name,list){
+  const cities=deriveCities(list,name);
+  view=()=>renderStateCities(uf,name,list);
+  $("#main").innerHTML=`<button class="back" id="backBtn">‹ Estados</button><h2>${esc(name)} (${uf})</h2>`
+    +`<div class="citysearch"><input id="cityQ" type="search" placeholder="Buscar cidade em ${esc(name)}" enterkeyhint="search"><button class="btn" id="cityGo">Buscar</button></div>`
+    +`<p class="msg">${list.length} rádios no estado. Toque numa cidade ou veja todas.</p>`
+    +`<div class="grid"><button class="citybtn" id="allState">🇧🇷 Todas de ${uf}<small>${list.length} rádios</small></button>`
+    +cities.map(c=>`<button class="citybtn" data-city="${esc(c.name)}">📍 ${esc(c.name)}<small>${c.count} ${c.count===1?"rádio":"rádios"}</small></button>`).join("")+"</div>"
+    +(cities.length?"":"<p class='msg'>O diretório não marcou as cidades deste estado. Use a busca de cidade acima ou veja todas.</p>");
+  $("#backBtn").onclick=renderStates;
+  const showCity=(city,found)=>{
+    view=()=>showCity(city,found);
+    renderList(city+" • "+uf,found,"Nenhuma rádio encontrada nessa cidade. Veja todas do estado.","Cidades de "+uf,()=>renderStateCities(uf,name,list));
+  };
+  $("#allState").onclick=()=>showCity("Todas de "+name,list.slice(0,80));
+  document.querySelectorAll("[data-city]").forEach(b=>b.onclick=()=>showCity(b.dataset.city,list.filter(s=>inCity(s,b.dataset.city))));
+  const citySearch=async()=>{
+    const q=$("#cityQ").value.trim();if(!q)return;
+    let found=list.filter(s=>inCity(s,q));
+    if(!found.length){
+      $("#main").innerHTML="<p class='msg'>Buscando…</p>";
+      found=await fetchStations("/stations/search?countrycode=BR&name="+encodeURIComponent(q)+"&limit=40&order=clickcount&reverse=true&hidebroken=true").catch(()=>[]);
+    }
+    showCity(q,found);
+  };
+  $("#cityGo").onclick=citySearch;
+  $("#cityQ").addEventListener("keydown",e=>{if(e.key==="Enter")citySearch()});
+}
+async function refresh(){
+  if(view){view();return}
+  try{
+    if(tab==="top")renderList("Mais ouvidas do Brasil",await fetchStations("/stations/bycountry/Brazil?limit=40&order=clickcount&reverse=true&hidebroken=true"));
+    else if(tab==="genres"){
+      $("#main").innerHTML="<h2>Gêneros</h2><div class='grid'>"+GENRES.map(g=>`<button class="genre" data-genre="${g[1]}" data-label="${g[0]}" style="background:linear-gradient(135deg,${g[2]})">${g[0]}</button>`).join("")+"</div>";
+      document.querySelectorAll("[data-genre]").forEach(b=>b.onclick=async()=>{
+        $("#main").innerHTML="<p class='msg'>Carregando…</p>";
+        try{const list=await fetchStations("/stations/bytag/"+encodeURIComponent(b.dataset.genre)+"?limit=40&order=clickcount&reverse=true&hidebroken=true");view=()=>renderList(b.dataset.label,list);renderList(b.dataset.label,list)}
+        catch(e){$("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>"}
+      });
+    }
+    else if(tab==="states")renderStates();
+    else if(tab==="fav")renderList("Favoritas",favs,"Nenhuma favorita ainda. Toque no ♡ de uma rádio.");
+    else if(tab==="recent")renderList("Recentes",recents,"Nada tocado ainda.");
+  }catch(e){
+    if(tab==="top")renderList("Rádios (sem conexão com o diretório)",FALLBACK);
+    else $("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>";
+  }
+}
+document.querySelectorAll("#tabs .chip").forEach(c=>c.onclick=()=>{
+  document.querySelectorAll("#tabs .chip").forEach(x=>x.classList.remove("on"));c.classList.add("on");
+  tab=c.dataset.tab;view=null;refresh();
+});
+async function search(){
+  const q=$("#q").value.trim();if(!q)return;
+  view=null;
+  $("#main").innerHTML="<p class='msg'>Buscando…</p>";
+  try{
+    let list=await fetchStations("/stations/byname/"+encodeURIComponent(q)+"?limit=40&order=clickcount&reverse=true&hidebroken=true");
+    if(list.length<5){
+      const byCity=await fetchStations("/stations/search?state="+encodeURIComponent(q)+"&country=Brazil&limit=40&order=clickcount&reverse=true&hidebroken=true").catch(()=>[]);
+      const seen=new Set(list.map(key));byCity.forEach(s=>{if(!seen.has(key(s)))list.push(s)});
+    }
+    renderList("Resultados para “"+q+"”",list.slice(0,40));
+  }catch(e){$("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>"}
+}
+$("#go").onclick=search;
+$("#q").addEventListener("keydown",e=>{if(e.key==="Enter")search()});
+$("#voice").onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){alert("Busca por voz não disponível neste aparelho. Digite o nome da rádio.");return}
+  const r=new SR();r.lang="pt-BR";
+  r.onresult=e=>{$("#q").value=e.results[0][0].transcript;search()};
+  r.onerror=()=>alert("Não consegui ouvir. Tente de novo ou digite.");
+  r.start();
+};
+function toggleFav(s){
+  if(isFav(s))favs=favs.filter(f=>key(f)!==key(s));
+  else favs.unshift(s);
+  save("juradios_favs",favs);syncPlayer();
+}
+function syncPlayer(){
+  $("#bigPlay").textContent=playing?"⏸":"▶";
+  $("#liveTag").textContent=current?(playing?"● AO VIVO":"PAUSADO"):"ESCOLHA UMA RÁDIO";
+  if(current){
+    $("#nowName").textContent=current.name;
+    $("#nowInfo").textContent=[current.state,current.country,current.codec].filter(Boolean).join(" • ");
+    $("#nowCover").innerHTML=current.favicon?`<img src="${esc(current.favicon)}" alt="" onerror="this.parentNode.textContent='📻'">`:"📻";
+    $("#nowHeart").textContent=isFav(current)?"♥":"♡";
+    $("#nowHeart").classList.toggle("on",isFav(current));
+  }
+  if(window.AndroidBridge&&AndroidBridge.playing)AndroidBridge.playing(current?current.name:"",playing);
+  if("mediaSession"in navigator&&current){
+    navigator.mediaSession.metadata=new MediaMetadata({title:current.name,artist:"Ju Rádios by Jardel",album:"Rádio ao vivo"});
+    navigator.mediaSession.playbackState=playing?"playing":"paused";
+  }
+  document.querySelectorAll("[data-play]").forEach(b=>{
+    b.textContent=(current&&b.dataset.play===key(current)&&playing)?"⏸":"▶";
+  });
+}
+function playStation(s){
+  current=s;retries=0;
+  audio.src=s.url_resolved||s.url;
+  audio.play().then(()=>{playing=true;syncPlayer()}).catch(()=>{playing=false;syncPlayer();alert("Esta rádio não respondeu agora. Tente outra.")});
+  recents=[s,...recents.filter(r=>key(r)!==key(s))].slice(0,20);save("juradios_recents",recents);
+  playing=true;syncPlayer();
+}
+function toggleStation(s){
+  if(current&&key(current)===key(s)){togglePlay();return}
+  playStation(s);
+}
+function togglePlay(){
+  if(!current){if(shown.length)playStation(shown[0]);return}
+  if(playing){audio.pause();playing=false;syncPlayer()}
+  else{audio.src=current.url_resolved||current.url;audio.play().then(()=>{playing=true;syncPlayer()}).catch(()=>alert("Esta rádio não respondeu agora."));playing=true;syncPlayer()}
+}
+window.__juRadioToggle=togglePlay;
+window.__juRadioStop=()=>{audio.pause();audio.removeAttribute("src");playing=false;syncPlayer()};
+$("#bigPlay").onclick=togglePlay;
+$("#nowHeart").onclick=()=>{if(current){toggleFav(current);refresh()}};
+audio.addEventListener("error",()=>{
+  if(current&&playing&&retries<2){retries++;setTimeout(()=>{audio.src=(current.url_resolved||current.url);audio.play().catch(()=>{})},1500)}
+  else if(current&&playing){playing=false;syncPlayer()}
+});
+if("mediaSession"in navigator){
+  navigator.mediaSession.setActionHandler("play",()=>{if(!playing)togglePlay()});
+  navigator.mediaSession.setActionHandler("pause",()=>{if(playing)togglePlay()});
+  navigator.mediaSession.setActionHandler("stop",()=>window.__juRadioStop());
+}
+const vol=$("#vol");
+function setVol(v){v=Math.max(0,Math.min(100,v));vol.value=v;audio.volume=v/100;$("#volPct").textContent=v+"%";save("juradios_vol",v)}
+vol.oninput=()=>setVol(+vol.value);
+$("#volDown").onclick=()=>setVol(+vol.value-10);
+$("#volUp").onclick=()=>setVol(+vol.value+10);
+setVol(load("juradios_vol",90));
+refresh();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script>
+</body>
+</html>
