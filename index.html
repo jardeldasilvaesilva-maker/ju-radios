@@ -73,7 +73,7 @@ h2{font-size:19px;margin:20px 18px 10px}
   </div>
   <div class="vol"><button id="volDown">−</button><input id="vol" type="range" min="0" max="100" value="90"><button id="volUp">+</button><span id="volPct">90%</span></div>
 </div>
-<audio id="audio" preload="none"></audio>
+<audio id="audio" preload="auto" playsinline></audio>
 
 <script>
 "use strict";
@@ -82,7 +82,8 @@ const $=s=>document.querySelector(s);
 const audio=$("#audio");
 let current=null, playing=false, retries=0;
 const GENRES=[["Sertanejo","sertanejo","#b45309,#f97316"],["Pagode","pagode","#be185d,#ec4899"],["Forró","forro","#c2410c,#fb923c"],["Gospel","gospel","#6d28d9,#a855f7"],["Pop","pop","#db2777,#f472b6"],["Rock","rock","#374151,#6b7280"],["Notícias","news","#1d4ed8,#38bdf8"],["MPB","mpb","#047857,#34d399"],["Axé","axe","#ea580c,#facc15"],["Samba","samba","#7c2d12,#f97316"]];
-const FALLBACK=[
+const FEATURED={name:"⭐ Rádio FC FM 96.5",url_resolved:"https://9956.brasilstream.com.br/stream",favicon:"",tags:"Codó,Maranhão,pop,notícias,variedades,destaque",state:"Codó/MA",country:"Brazil",codec:"AAC",bitrate:128,featured:true};
+const FALLBACK=[FEATURED,
  {name:"Jovem Pan 100.9",url_resolved:"https://streaming.jovempanfm.com.br/jovempan",favicon:"",tags:"noticias,pop",state:"São Paulo",country:"Brazil",codec:"MP3",bitrate:128},
  {name:"Mix 106.3",url_resolved:"https://playerservices.streamtheworld.com/api/livestream-redirect/MIXFM_SPAAC.aac",favicon:"",tags:"pop",state:"São Paulo",country:"Brazil",codec:"AAC",bitrate:64}];
 const STATES=[["AC","Acre"],["AL","Alagoas"],["AP","Amapá"],["AM","Amazonas"],["BA","Bahia"],["CE","Ceará"],["DF","Distrito Federal"],["ES","Espírito Santo"],["GO","Goiás"],["MA","Maranhão"],["MT","Mato Grosso"],["MS","Mato Grosso do Sul"],["MG","Minas Gerais"],["PA","Pará"],["PB","Paraíba"],["PR","Paraná"],["PE","Pernambuco"],["PI","Piauí"],["RJ","Rio de Janeiro"],["RN","Rio Grande do Norte"],["RS","Rio Grande do Sul"],["RO","Rondônia"],["RR","Roraima"],["SC","Santa Catarina"],["SP","São Paulo"],["SE","Sergipe"],["TO","Tocantins"]];
@@ -122,8 +123,20 @@ async function fetchStations(path,max){
   const r=await fetch(API+path,{headers:{"User-Agent":"JuRadiosByJardel/1.0"}});
   if(!r.ok)throw new Error("api");
   const list=await r.json();
-  return list.filter(s=>s.url_resolved&&!/\.m3u8(\?|$)/i.test(s.url_resolved)).slice(0,max||40);
+  return list.filter(s=>s.url_resolved&&!/\.m3u8(\?|$)/i.test(s.url_resolved))
+    .sort((a,b)=>scoreStream(b)-scoreStream(a)).slice(0,max||40);
 }
+function scoreStream(s){const u=(s.url_resolved||"").toLowerCase(),c=(s.codec||"").toLowerCase();
+  return (u.startsWith("https://")?4:0)+(c==="mp3"?3:c==="aac"?2:0)-(c.includes("aac+")||c.includes("aacp")?2:0)}
+function streamCandidates(s){
+  const raw=s.url_resolved||s.url||"",out=[];
+  const add=u=>{if(u&&!out.includes(u))out.push(u)};
+  if(raw.startsWith("http://"))add("https://"+raw.slice(7)); // mixed content: tenta HTTPS primeiro
+  add(raw);
+  if(raw.endsWith(";"))add(raw.slice(0,-1)); else if(/:\d+\/?$/.test(raw))add(raw.replace(/\/?$/,"/;"));
+  return out;
+}
+function withFeatured(list){return [FEATURED,...list.filter(s=>key(s)!==key(FEATURED)&&!/9956\.brasilstream/.test(s.url_resolved||""))]}
 function stationCard(s){
   const fav=isFav(s), isCur=current&&key(current)===key(s);
   return `<div class="card"><div class="cover">${s.favicon?`<img src="${esc(s.favicon)}" alt="" onerror="this.remove()">`:initials(s.name)}</div>
@@ -154,7 +167,7 @@ function renderStates(){
 async function openState(uf,name){
   $("#main").innerHTML=`<p class='msg'>Buscando rádios de ${esc(name)}…</p>`;
   try{
-    const list=await fetchStations("/stations/search?countrycode=BR&state="+encodeURIComponent(name)+"&limit=300&order=clickcount&reverse=true&hidebroken=true",300);
+    let list=await fetchStations("/stations/search?countrycode=BR&state="+encodeURIComponent(name)+"&limit=300&order=clickcount&reverse=true&hidebroken=true",300);if(uf==="MA")list=withFeatured(list);
     renderStateCities(uf,name,list);
   }catch(e){$("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>"}
 }
@@ -189,7 +202,7 @@ function renderStateCities(uf,name,list){
 async function refresh(){
   if(view){view();return}
   try{
-    if(tab==="top")renderList("Mais ouvidas do Brasil",await fetchStations("/stations/bycountry/Brazil?limit=40&order=clickcount&reverse=true&hidebroken=true"));
+    if(tab==="top")renderList("⭐ Destaque de Codó + Mais ouvidas",withFeatured(await fetchStations("/stations/bycountry/Brazil?limit=40&order=clickcount&reverse=true&hidebroken=true")));
     else if(tab==="genres"){
       $("#main").innerHTML="<h2>Gêneros</h2><div class='grid'>"+GENRES.map(g=>`<button class="genre" data-genre="${g[1]}" data-label="${g[0]}" style="background:linear-gradient(135deg,${g[2]})">${g[0]}</button>`).join("")+"</div>";
       document.querySelectorAll("[data-genre]").forEach(b=>b.onclick=async()=>{
@@ -220,7 +233,7 @@ async function search(){
       const byCity=await fetchStations("/stations/search?state="+encodeURIComponent(q)+"&country=Brazil&limit=40&order=clickcount&reverse=true&hidebroken=true").catch(()=>[]);
       const seen=new Set(list.map(key));byCity.forEach(s=>{if(!seen.has(key(s)))list.push(s)});
     }
-    renderList("Resultados para “"+q+"”",list.slice(0,40));
+    if(/fc|codo|codó/i.test(q))list=withFeatured(list);renderList("Resultados para “"+q+"”",list.slice(0,40));
   }catch(e){$("#main").innerHTML="<p class='msg'>Sem conexão agora. Tente de novo.</p>"}
 }
 $("#go").onclick=search;
@@ -257,12 +270,22 @@ function syncPlayer(){
     b.textContent=(current&&b.dataset.play===key(current)&&playing)?"⏸":"▶";
   });
 }
+let candidates=[],candIdx=0,playToken=0;
+function tryCandidate(){
+  const token=++playToken;
+  audio.pause();audio.removeAttribute("src");audio.load();
+  audio.src=candidates[candIdx];audio.load();
+  $("#liveTag").textContent="CONECTANDO…";
+  audio.play().then(()=>{if(token===playToken){playing=true;syncPlayer()}}).catch(()=>{
+    if(token!==playToken)return;
+    if(candIdx<candidates.length-1){candIdx++;tryCandidate()}
+    else{playing=false;syncPlayer();alert("Esta rádio não respondeu agora. Tente outra.")}
+  });
+}
 function playStation(s){
-  current=s;retries=0;
-  audio.src=s.url_resolved||s.url;
-  audio.play().then(()=>{playing=true;syncPlayer()}).catch(()=>{playing=false;syncPlayer();alert("Esta rádio não respondeu agora. Tente outra.")});
+  current=s;retries=0;candidates=streamCandidates(s);candIdx=0;playing=false;syncPlayer();
   recents=[s,...recents.filter(r=>key(r)!==key(s))].slice(0,20);save("juradios_recents",recents);
-  playing=true;syncPlayer();
+  tryCandidate();
 }
 function toggleStation(s){
   if(current&&key(current)===key(s)){togglePlay();return}
@@ -271,15 +294,19 @@ function toggleStation(s){
 function togglePlay(){
   if(!current){if(shown.length)playStation(shown[0]);return}
   if(playing){audio.pause();playing=false;syncPlayer()}
-  else{audio.src=current.url_resolved||current.url;audio.play().then(()=>{playing=true;syncPlayer()}).catch(()=>alert("Esta rádio não respondeu agora."));playing=true;syncPlayer()}
+  else{candidates=streamCandidates(current);candIdx=0;tryCandidate()}
 }
 window.__juRadioToggle=togglePlay;
 window.__juRadioStop=()=>{audio.pause();audio.removeAttribute("src");playing=false;syncPlayer()};
 $("#bigPlay").onclick=togglePlay;
 $("#nowHeart").onclick=()=>{if(current){toggleFav(current);refresh()}};
+audio.addEventListener("playing",()=>{playing=true;retries=0;syncPlayer()});
+audio.addEventListener("waiting",()=>{if(current)$("#liveTag").textContent="CONECTANDO…"});
 audio.addEventListener("error",()=>{
-  if(current&&playing&&retries<2){retries++;setTimeout(()=>{audio.src=(current.url_resolved||current.url);audio.play().catch(()=>{})},1500)}
-  else if(current&&playing){playing=false;syncPlayer()}
+  if(!current||!audio.getAttribute("src"))return;
+  if(candIdx<candidates.length-1){candIdx++;tryCandidate();return}
+  if(retries<2){retries++;candIdx=0;setTimeout(tryCandidate,1500)}
+  else{playing=false;syncPlayer()}
 });
 if("mediaSession"in navigator){
   navigator.mediaSession.setActionHandler("play",()=>{if(!playing)togglePlay()});
